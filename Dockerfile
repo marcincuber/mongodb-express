@@ -1,8 +1,4 @@
-ARG ALPINE_VERSION=3.24
-ARG NODE_VERSION=24
-ARG NODE_IMAGE=node:${NODE_VERSION}-alpine${ALPINE_VERSION}
-FROM ${NODE_IMAGE} AS build
-ARG ALPINE_VERSION
+FROM node:24 AS build
 ARG MONGO_EXPRESS_TAG=v1.1.0-rc-4
 
 USER node:node
@@ -12,10 +8,6 @@ ADD --chown=node:node https://codeload.github.com/mongo-express/mongo-express/ta
 
 RUN <<'BUILD'
 set -eu
-case "$(cat /etc/alpine-release 2>/dev/null || true)" in
-  "$ALPINE_VERSION".*) ;;
-  *) echo "NODE_IMAGE must use Alpine $ALPINE_VERSION to match the runtime. Set NODE_VERSION to select a Node.js version." >&2; exit 1 ;;
-esac
 tar -xzf /tmp/source.tar.gz --strip-components=1
 # Keep npm from using the upstream Yarn lockfile as a fallback.
 rm -f yarn.lock
@@ -40,17 +32,20 @@ mkdir /home/node/app
 mv app.js config.default.js package.json build-assets.json LICENSE.md build lib public node_modules /home/node/app/
 BUILD
 
-FROM alpine:${ALPINE_VERSION}
-# hadolint ignore=DL3018
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libstdc++ tini \
-    && addgroup -g 1000 node && adduser -D -u 1000 -G node node
+FROM node:24
+# Apply available Debian updates before installing tini.
+# hadolint ignore=DL3005,DL3008
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends tini \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 ENV NODE_ENV=production VCAP_APP_HOST=0.0.0.0 ME_CONFIG_MONGODB_ENABLE_ADMIN=true
 WORKDIR /opt/mongo-express
-COPY --from=build /usr/local/bin/node /usr/local/bin/
 COPY --from=build --chown=0:0 /home/node/app/ ./
 
 USER node
 EXPOSE 8081
-ENTRYPOINT ["/sbin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "app.js"]
