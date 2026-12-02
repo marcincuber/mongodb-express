@@ -2,7 +2,7 @@
 
 Build [mongo-express](https://github.com/mongo-express/mongo-express) directly from its source, with its original application and environment-variable handling. There is no custom configuration wrapper. The default source is GitHub tag [`v1.1.0-rc-4`](https://github.com/mongo-express/mongo-express/releases/tag/v1.1.0-rc-4), a prerelease.
 
-The [Dockerfile](Dockerfile) downloads the tagged source, applies dependency security fixes, compiles the frontend, and copies the app and production dependencies into the runtime image. It runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
+The [Dockerfile](Dockerfile) downloads the tagged source and uses npm to install patched dependencies, compile the frontend, and prune development dependencies. The runtime image runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
 
 ## Build and run
 

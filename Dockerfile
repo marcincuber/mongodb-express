@@ -5,27 +5,27 @@ ARG MONGO_EXPRESS_TAG=v1.1.0-rc-4
 WORKDIR /opt/mongo-express
 ADD https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/${MONGO_EXPRESS_TAG} /tmp/source.tar.gz
 
-# Skip test tooling downloads and keep Yarn's internal HTTP retries off (Got #1995).
-ENV CYPRESS_INSTALL_BINARY=0 MONGOMS_DISABLE_POSTINSTALL=1 HUSKY=0 DEDUPED=yes \
-    YARN_NETWORK_CONCURRENCY=8 YARN_HTTP_RETRY=0
 RUN <<'BUILD'
 set -eu
 tar -xzf /tmp/source.tar.gz --strip-components=1
+# Keep npm from using the upstream Yarn lockfile as a fallback.
+rm -f yarn.lock
 
-# Apply security fixes to the upstream lockfile before installing.
+# Pin security fixes before resolving dependencies with npm.
 npm pkg set \
+    'dependencies.@fastify/busboy=3.2.1' \
     'dependencies.body-parser=2.4.0' \
-    'resolutions.express/body-parser=1.20.9' \
-    'resolutions.@fastify/busboy=3.2.1' \
-    'resolutions.cross-spawn=7.1.0' \
-    'resolutions.joi=17.13.9' \
-    'resolutions.lodash=4.18.0' \
-    'resolutions.path-to-regexp=0.1.13' \
-    'resolutions.proxy-addr=2.0.8'
+    'overrides.express.body-parser=1.20.9' \
+    'overrides.cross-spawn=7.1.0' \
+    'overrides.joi=17.13.9' \
+    'overrides.lodash=4.18.1' \
+    'overrides.path-to-regexp=0.1.13' \
+    'overrides.proxy-addr=2.0.8'
 
-yarn install || (sleep 5 && yarn install) || (sleep 10 && yarn install)
-yarn build
-YARN_ENABLE_NETWORK=0 yarn workspaces focus --production
+# Skip dependency install scripts and build the frontend explicitly.
+npm install --ignore-scripts --no-audit --fetch-retries=3 --maxsockets=8
+npm run build
+npm prune --omit=dev --ignore-scripts --offline --no-audit
 rm -rf lib/scripts node_modules/.cache
 BUILD
 
