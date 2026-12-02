@@ -6,8 +6,10 @@ image="${1:-mongo-express:local}"
 source_tag="${MONGO_EXPRESS_TAG:-v1.1.0-rc-4}"
 builder_image=node:24-alpine
 
-build_context="$(mktemp -d)"
-trap 'rm -rf -- "$build_context"' EXIT
+build_dir="$(mktemp -d)"
+trap 'rm -rf -- "$build_dir"' EXIT
+build_context="$build_dir/context"
+mkdir "$build_context"
 cp "$project_dir/Dockerfile" "$project_dir/.dockerignore" "$build_context/"
 
 run_options=(--rm --interactive --pull=always --user node:node)
@@ -16,13 +18,34 @@ if [[ -n "${PLATFORM:-}" ]]; then
   run_options+=(--platform "$PLATFORM")
   build_options+=(--platform "$PLATFORM")
 fi
+if [[ -n "${BUILD_CA_FILE:-}" ]]; then
+  cp -- "$BUILD_CA_FILE" "$build_dir/ca.pem"
+  chmod 644 "$build_dir/ca.pem"
+  run_options+=(--mount "type=bind,source=$build_dir/ca.pem,target=/tmp/build-ca.pem,readonly"
+                --env NODE_EXTRA_CA_CERTS=/tmp/build-ca.pem)
+fi
 
 docker run "${run_options[@]}" "$builder_image" sh -s -- "$source_tag" > "$build_context/app.tar.gz" <<'BUILD'
 set -eu
 # Keep build output visible and write only the app archive to stdout.
 exec 3>&1 1>&2
 cd "$(mktemp -d)"
-wget -O source.tar.gz "https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/$1"
+printf 'Downloading mongo-express %s over HTTPS\n' "$1"
+NODE_USE_ENV_PROXY=1 node --input-type=module - "$1" <<'JS'
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { getCACertificates } from 'node:tls';
+
+if (process.env.NODE_EXTRA_CA_CERTS && getCACertificates('extra').length === 0) {
+  throw new Error('BUILD_CA_FILE must contain a valid PEM certificate');
+}
+
+const tag = encodeURIComponent(process.argv[2]);
+const url = 'https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/' + tag;
+const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
+if (!response.ok) throw new Error(`Source download failed: HTTP ${response.status}`);
+await pipeline(response.body, createWriteStream('source.tar.gz'));
+JS
 tar -xzf source.tar.gz --strip-components=1
 rm -f yarn.lock
 

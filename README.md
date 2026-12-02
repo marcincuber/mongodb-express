@@ -24,6 +24,16 @@ docker run --rm --name mongo-express \
 
 Open <http://localhost:8081>. The sample URI uses `host.docker.internal`, which Docker Desktop provides for reaching a database on the host. On Linux, add `--add-host=host.docker.internal:host-gateway`, or use your database's reachable hostname. For another container, attach both to the same Docker network and use its service name.
 
+### Build behind a corporate TLS proxy
+
+If the GitHub download or npm reports an untrusted certificate, supply the CA bundle provided by your organization in PEM format:
+
+```sh
+BUILD_CA_FILE=/path/to/company-ca.pem ./scripts/build-image.sh
+```
+
+This adds the CA to the temporary builder's trust store for GitHub and npm requests. TLS verification stays enabled, and the CA stays out of the final image.
+
 ### Run with environment variables only
 
 After building `mongo-express:local`, configure it directly with Docker's `-e` options. This example connects to an existing MongoDB instance and requires no `.env` file or custom `config.js`:
