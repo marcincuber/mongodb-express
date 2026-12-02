@@ -1,17 +1,12 @@
-ARG NODE_BUILD_IMAGE=node:24
-ARG NODE_RUNTIME_IMAGE=node:24
-
-FROM ${NODE_BUILD_IMAGE} AS build
+FROM node:24-alpine AS build
 ARG MONGO_EXPRESS_TAG=v1.1.0-rc-4
 
 USER node:node
-RUN mkdir /tmp/mongo-express-source
-WORKDIR /tmp/mongo-express-source
-ADD --chown=node:node https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/${MONGO_EXPRESS_TAG} /tmp/source.tar.gz
+WORKDIR /home/node
+ADD --chown=node:node https://github.com/mongo-express/mongo-express.git#refs/tags/${MONGO_EXPRESS_TAG} ./
 
 RUN <<'BUILD'
 set -eu
-tar -xzf /tmp/source.tar.gz --strip-components=1
 # Keep npm from using the upstream Yarn lockfile as a fallback.
 rm -f yarn.lock
 
@@ -35,26 +30,18 @@ mkdir /tmp/mongo-express-app
 mv app.js config.default.js package.json build-assets.json LICENSE.md build lib public node_modules /tmp/mongo-express-app/
 BUILD
 
-FROM ${NODE_RUNTIME_IMAGE} AS runtime
+FROM node:24-alpine
+# hadolint ignore=DL3018
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates tini \
+    && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 ENV NODE_ENV=production VCAP_APP_HOST=0.0.0.0 ME_CONFIG_MONGODB_ENABLE_ADMIN=true
 WORKDIR /opt/mongo-express
 COPY --from=build --chown=0:0 /tmp/mongo-express-app/ ./
+
+USER node
 EXPOSE 8081
-
-FROM runtime AS chainguard
-USER node
-ENTRYPOINT ["node"]
-CMD ["app.js"]
-
-FROM runtime AS debian
-# Apply available Debian updates before installing tini.
-# hadolint ignore=DL3005,DL3008
-RUN apt-get update \
-    && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends tini \
-    && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
-    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
-
-USER node
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "app.js"]
