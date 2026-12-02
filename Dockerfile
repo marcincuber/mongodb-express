@@ -1,9 +1,12 @@
-FROM node:24 AS build
+ARG NODE_BUILD_IMAGE=node:24
+ARG NODE_RUNTIME_IMAGE=node:24
+
+FROM ${NODE_BUILD_IMAGE} AS build
 ARG MONGO_EXPRESS_TAG=v1.1.0-rc-4
 
 USER node:node
-RUN mkdir /home/node/source
-WORKDIR /home/node/source
+RUN mkdir /tmp/mongo-express-source
+WORKDIR /tmp/mongo-express-source
 ADD --chown=node:node https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/${MONGO_EXPRESS_TAG} /tmp/source.tar.gz
 
 RUN <<'BUILD'
@@ -28,11 +31,22 @@ npm install --ignore-scripts --no-audit --fetch-retries=3 --maxsockets=8
 npm run build
 npm prune --omit=dev --ignore-scripts --offline --no-audit
 rm -rf lib/scripts node_modules/.cache
-mkdir /home/node/app
-mv app.js config.default.js package.json build-assets.json LICENSE.md build lib public node_modules /home/node/app/
+mkdir /tmp/mongo-express-app
+mv app.js config.default.js package.json build-assets.json LICENSE.md build lib public node_modules /tmp/mongo-express-app/
 BUILD
 
-FROM node:24
+FROM ${NODE_RUNTIME_IMAGE} AS runtime
+ENV NODE_ENV=production VCAP_APP_HOST=0.0.0.0 ME_CONFIG_MONGODB_ENABLE_ADMIN=true
+WORKDIR /opt/mongo-express
+COPY --from=build --chown=0:0 /tmp/mongo-express-app/ ./
+EXPOSE 8081
+
+FROM runtime AS chainguard
+USER node
+ENTRYPOINT ["node"]
+CMD ["app.js"]
+
+FROM runtime AS debian
 # Apply available Debian updates before installing tini.
 # hadolint ignore=DL3005,DL3008
 RUN apt-get update \
@@ -41,11 +55,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
-ENV NODE_ENV=production VCAP_APP_HOST=0.0.0.0 ME_CONFIG_MONGODB_ENABLE_ADMIN=true
-WORKDIR /opt/mongo-express
-COPY --from=build --chown=0:0 /home/node/app/ ./
-
 USER node
-EXPOSE 8081
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "app.js"]

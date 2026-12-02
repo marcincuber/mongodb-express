@@ -2,7 +2,7 @@
 
 Build [mongo-express](https://github.com/mongo-express/mongo-express) directly from its source, with its original application and environment-variable handling. There is no custom configuration wrapper. The default source is GitHub tag [`v1.1.0-rc-4`](https://github.com/mongo-express/mongo-express/releases/tag/v1.1.0-rc-4), a prerelease.
 
-Both stages of the [Dockerfile](Dockerfile) use Docker Hub's Debian-based `node:24` image. The build uses npm as the `node` user to install patched dependencies, compile the frontend, and prune development dependencies. The app runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
+By default, the [Dockerfile](Dockerfile) builds and runs with Docker Hub's Debian-based `node:24` image. The build uses npm as the `node` user to install patched dependencies, compile the frontend, and prune development dependencies. The Debian runtime runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
 
 ## Build and run
 
@@ -23,6 +23,19 @@ docker run --rm --name mongo-express \
 ```
 
 Open <http://localhost:8081>. The sample URI uses `host.docker.internal`, which Docker Desktop provides for reaching a database on the host. On Linux, add `--add-host=host.docker.internal:host-gateway`, or use your database's reachable hostname. For another container, attach both to the same Docker network and use its service name.
+
+### Build with a Chainguard Node runtime
+
+Replace the example registry with your proxy's hostname and repository path. The `chainguard` target starts Node.js directly and requires no package manager in the runtime image.
+
+```sh
+proxy=registry.example.com/chainguard-image-proxy
+docker build --pull --target chainguard \
+  --build-arg NODE_RUNTIME_IMAGE="$proxy/node:24" \
+  -t mongo-express:local .
+```
+
+This uses Docker Hub's `node:24` for the npm build. If the proxy also provides `node:24-dev`, add `--build-arg NODE_BUILD_IMAGE="$proxy/node:24-dev"` to use Chainguard for the build too.
 
 ### Run with environment variables only
 
