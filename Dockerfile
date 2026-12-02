@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG NODE_IMAGE=node:24-alpine3.24
 
 FROM ${NODE_IMAGE} AS build
@@ -48,6 +47,8 @@ pkg.resolutions = {
   lodash: '4.18.0',
   // CVE-2026-4867: patch Express 4's route matcher within 0.1.x.
   'path-to-regexp': '0.1.13',
+  // CVE-2026-137199: patch Windows batch-file command injection.
+  'cross-spawn': '7.1.0',
   // CVE-2026-90711 (CRITICAL): patch Express's proxy address dependency.
   'proxy-addr': '2.0.8',
 };
@@ -163,7 +164,8 @@ BUILD
 
 FROM ${NODE_IMAGE} AS runtime
 # hadolint ignore=DL3018
-RUN apk add --no-cache tini ca-certificates \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache tini ca-certificates \
     # The runtime starts Node directly and does not need package managers.
     && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
