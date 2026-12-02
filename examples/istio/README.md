@@ -84,7 +84,7 @@ curl --head "http://${MONGO_EXPRESS_HOST}/"
 curl --fail --show-error "https://${MONGO_EXPRESS_HOST}/status"
 ```
 
-HTTP should redirect to HTTPS. The status URL returns `{"status":"ok"}` when the application's database connections respond, or HTTP 503 if they do not. Startup retries database initialization three times within a 120-second deadline before exiting nonzero. Kubernetes restarts failed startups; subsequent database outages affect readiness while TCP liveness keeps the web process running. Confirm the expected DocumentDB database list loads after signing in.
+HTTP should redirect to HTTPS. The status URL returns `{"status":"ok"}` when the web process responds. Sign in and check the database list to verify the DocumentDB connection and permissions.
 
 To use an existing shared HTTPS Gateway, omit `gateway.yaml` when applying resources, update the VirtualService's `gateways` and `exportTo`, and ensure the shared Gateway allows the hostname and the `mongo-express-istio` namespace. Apply the remaining files explicitly:
 

@@ -2,9 +2,7 @@
 
 Build [mongo-express](https://github.com/mongo-express/mongo-express) directly from its source, with its original application and environment-variable handling. There is no custom configuration wrapper. The default source is GitHub tag [`v1.1.0-rc-4`](https://github.com/mongo-express/mongo-express/releases/tag/v1.1.0-rc-4), a prerelease.
 
-The image includes OIDC dependencies, compiled frontend assets, and production packages. It runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
-
-The build is self-contained in the [Dockerfile](Dockerfile): it downloads the upstream tag, retains OIDC support, applies dependency security fixes, and builds frontend assets before installing production packages. Each version override documents the vulnerability it fixes. A small runtime backport adds bounded database startup retries and database-aware readiness. The runtime omits npm and Yarn; upstream environment-variable configuration is preserved.
+The [Dockerfile](Dockerfile) downloads the tagged source, applies dependency security fixes, compiles the frontend, and copies the app and production dependencies into the runtime image. It runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
 
 ## Build and run
 
@@ -143,11 +141,11 @@ docker volume rm mongo-express-demo-data
 
 ## Environment variables
 
-All variables implemented by the pinned upstream tag are supported unchanged, including MongoDB/TLS options, Basic/OIDC authentication, site HTTPS, UI options, `PORT`, `VCAP_APP_HOST`, `VCAP_SERVICES`, and supported `_FILE` variants. [.env.example](.env.example) lists them. The authoritative references are upstream's [configuration](https://github.com/mongo-express/mongo-express/blob/v1.1.0-rc-4/config.default.js) and [README](https://github.com/mongo-express/mongo-express/blob/v1.1.0-rc-4/README.md#usage-docker).
+For web access, set `ME_CONFIG_BASICAUTH_ENABLED=true`, `ME_CONFIG_BASICAUTH_USERNAME`, and `ME_CONFIG_BASICAUTH_PASSWORD` at runtime. The image supports Basic Auth and omits the optional OIDC package. [.env.example](.env.example) lists settings for Basic Auth, MongoDB, and the UI. See the upstream [configuration](https://github.com/mongo-express/mongo-express/blob/v1.1.0-rc-4/config.default.js) and [README](https://github.com/mongo-express/mongo-express/blob/v1.1.0-rc-4/README.md#usage-docker) for details.
 
 This tag predates the previous `master` snapshot. `ME_CONFIG_AUTH_STRATEGY` (including form login), `ME_CONFIG_MONGODB_TLS_CRL_FILE`, and `ME_CONFIG_OPTIONS_NO_RAW_COMMAND` are not implemented by this tag.
 
-Pass variables using `--env-file`, `-e`, or Kubernetes `env`/`envFrom`. Mount referenced files read-only and ensure UID 1000 can read them. Only variables with upstream `_FILE` support accept that suffix; it is not a generic feature for every variable. File values take precedence over direct values. The container sets `VCAP_APP_HOST=0.0.0.0`, `PORT=8081`, `ME_CONFIG_MONGODB_ENABLE_ADMIN=true`, and `NODE_ENV=production`. Supply `ME_CONFIG_MONGODB_URL` or `ME_CONFIG_MONGODB_URL_FILE` yourself.
+Pass variables using `--env-file`, `-e`, or Kubernetes `env`/`envFrom`. Mount referenced files read-only and ensure UID 1000 can read them. Only variables with upstream `_FILE` support accept that suffix. File values take precedence over direct values. The image listens on `0.0.0.0:8081` by default and sets `ME_CONFIG_MONGODB_ENABLE_ADMIN=true` and `NODE_ENV=production`. Supply `ME_CONFIG_MONGODB_URL` or `ME_CONFIG_MONGODB_URL_FILE` yourself.
 
 `ME_CONFIG_MONGODB_TLS_ALLOW_CERTS` maps to the driver's **`tlsAllowInvalidCertificates`** option: set it to **`false` to validate certificates**. Upstream's default is `true`. `ME_CONFIG_SITE_SSL_*` controls browser-facing HTTPS separately from database TLS. If you change the port, base URL, health path, or site HTTPS setting in Kubernetes, update the Service and probes accordingly. `ME_CONFIG_REQUEST_SIZE` accepts a size such as `50mb`.
 
@@ -254,11 +252,7 @@ The examples use separate namespaces and credentials, so they can be deployed an
 
 Both examples follow [AWS's DocumentDB connection guidance](https://docs.aws.amazon.com/documentdb/latest/developerguide/connect_programmatically.html). They mount the public AWS CA bundle and explicitly set `ME_CONFIG_MONGODB_TLS_ALLOW_CERTS=false` to validate certificates. DocumentDB compatibility mode is experimental; not every MongoDB administrative operation is supported.
 
-The app attempts database initialization up to three times with two-second pauses and a 120-second overall deadline. It starts the web listener only after initialization succeeds, closes clients from failed attempts, and exits nonzero if retries or the deadline are exhausted. Kubernetes then restarts the container. The examples allow 150 seconds for the startup probe.
-
-The configured health endpoint (`/status` by default, relative to `ME_CONFIG_SITE_BASEURL`) pings the application's existing database clients. It returns HTTP 200 when every connection responds and HTTP 503 on failure, with a two-second probe deadline and no database error details in the response. Concurrent checks share a probe. Readiness recovers when the driver reconnects; TCP liveness stays independent of database availability, so an established process is not restarted solely because DocumentDB is temporarily unavailable.
-
-CI verifies startup retries, deadline exhaustion, invalid TLS rejection, and readiness failure/recovery against a temporary TLS-enabled MongoDB container. These tests do not replace validation against your actual DocumentDB cluster.
+The examples use upstream's `/status` endpoint to check that the web process responds. Confirm database connectivity by signing in and checking the database list. CI checks Basic Auth against a temporary MongoDB container.
 
 ## Updating upstream
 
