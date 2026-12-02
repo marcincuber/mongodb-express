@@ -6,7 +6,7 @@ Build [mongo-express](https://github.com/mongo-express/mongo-express) directly f
 
 ## Build and run
 
-Requires Bash, Docker with Buildx, and access to GitHub, Docker Hub, the Alpine package repositories, and the npm registry. The build script prepares the archive that the Dockerfile needs and loads the finished image into Docker. Run commands from this directory:
+Requires Bash, curl, Docker with Buildx, and access to GitHub, Docker Hub, the Alpine package repositories, and the npm registry. The build script prepares the archive that the Dockerfile needs and loads the finished image into Docker. Run commands from this directory:
 
 ```sh
 ./scripts/build-image.sh
@@ -26,13 +26,13 @@ Open <http://localhost:8081>. The sample URI uses `host.docker.internal`, which 
 
 ### Build behind a corporate TLS proxy
 
-If the GitHub download or npm reports an untrusted certificate, supply the CA bundle provided by your organization in PEM format:
+The script downloads the GitHub archive with curl on the host. On macOS it uses `/usr/bin/curl`, which can use the certificates already trusted by macOS. If npm in the builder reports an untrusted certificate, pass your organization's PEM CA bundle to the temporary container:
 
 ```sh
 BUILD_CA_FILE=/path/to/company-ca.pem ./scripts/build-image.sh
 ```
 
-This adds the CA to the temporary builder's trust store for GitHub and npm requests. TLS verification stays enabled, and the CA stays out of the final image.
+This adds the CA to Node's trust store for npm requests. TLS verification stays enabled, and the CA stays out of the final image.
 
 ### Run with environment variables only
 
