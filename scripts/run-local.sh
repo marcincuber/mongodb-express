@@ -80,7 +80,7 @@ source "$credentials_file"
 : "${DEMO_SESSION_SECRET:?Missing session secret in credentials file}"
 
 printf 'Building %s...\n' "$image"
-docker build --pull --tag "$image" "$project_dir"
+"$project_dir/scripts/build-image.sh" "$image"
 
 if ! docker network inspect "$demo_name" > /dev/null 2>&1; then
   docker network create --label "$owner_label=$demo_name" "$demo_name" > /dev/null

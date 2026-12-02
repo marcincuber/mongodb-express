@@ -38,7 +38,9 @@ jobs:
       - name: Test scan report handling
         run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Build fresh image
-        run: docker build --pull --no-cache --platform "linux/${{ matrix.arch }}" -t "$IMAGE" .
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
+        run: ./scripts/build-image.sh "$IMAGE"
       - name: Check Basic Auth
         run: python3 tests/basic-auth.py "$IMAGE"
       - name: Scan OS and application packages; block HIGH and CRITICAL

@@ -2,14 +2,14 @@
 
 Build [mongo-express](https://github.com/mongo-express/mongo-express) directly from its source, with its original application and environment-variable handling. There is no custom configuration wrapper. The default source is GitHub tag [`v1.1.0-rc-4`](https://github.com/mongo-express/mongo-express/releases/tag/v1.1.0-rc-4), a prerelease.
 
-Both stages of the [Dockerfile](Dockerfile) use Docker Hub's `node:24-alpine` image. The build uses npm as the `node` user to install patched dependencies, compile the frontend, and prune development dependencies. The app runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
+[scripts/build-image.sh](scripts/build-image.sh) builds the tagged source with npm as the `node` user in a temporary `node:24-alpine` container. The [Dockerfile](Dockerfile) packages the compiled app and its production dependencies. The app runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
 
 ## Build and run
 
-Requires Docker with BuildKit and access to GitHub, Docker Hub, the Alpine package repositories, and the npm registry. BuildKit fetches the source directly from the GitHub tag. Run commands from this directory:
+Requires Bash, Docker with Buildx, and access to GitHub, Docker Hub, the Alpine package repositories, and the npm registry. The build script prepares the archive that the Dockerfile needs and loads the finished image into Docker. Run commands from this directory:
 
 ```sh
-docker build --pull -t mongo-express:local .
+./scripts/build-image.sh
 cp .env.example .env
 ```
 
@@ -182,7 +182,7 @@ export LOCAL_IMAGE="mongo-express:${IMAGE_TAG}"
 export IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 ```
 
-The default platform targets x86 EKS nodes, including when building on an Apple Silicon laptop. Set `PLATFORM=linux/arm64` for Graviton nodes. These steps publish one platform; a mixed-architecture cluster requires a multi-platform image with each architecture scanned before publishing. `IMAGE_TAG` labels the image; the upstream source tag is selected by `MONGO_EXPRESS_TAG` in the Dockerfile.
+The example targets x86 EKS nodes, including when building on an Apple Silicon laptop. Set `PLATFORM=linux/arm64` for Graviton nodes. These steps publish one platform; a mixed-architecture cluster requires a multi-platform image with each architecture scanned before publishing. `IMAGE_TAG` labels the image. The build script reads `MONGO_EXPRESS_TAG` to select the upstream source.
 
 Generate a new `IMAGE_TAG` for every build, including rebuilds of the same upstream release. The UTC timestamp and random suffix distinguish images containing different base-image updates or dependency patches. Rerun the variable block before each build. CI uses the commit, run ID, attempt, and architecture to distinguish its image tags.
 
@@ -214,8 +214,7 @@ aws ecr get-login-password --region "$AWS_REGION" |
 Build and load the image locally, scan it, apply the ECR tag, and push. The `&&` operators stop the sequence if any step fails, so a failed security scan prevents the push:
 
 ```sh
-docker buildx build --pull --platform "$PLATFORM" --load \
-  --tag "$LOCAL_IMAGE" . &&
+./scripts/build-image.sh "$LOCAL_IMAGE" &&
 bash scripts/scan-image.sh "$LOCAL_IMAGE" &&
 docker tag "$LOCAL_IMAGE" "$IMAGE_URI" &&
 docker push "$IMAGE_URI"
@@ -256,12 +255,10 @@ The examples use upstream's `/status` endpoint to check that the web process res
 
 ## Updating upstream
 
-Update `MONGO_EXPRESS_TAG` in the Dockerfile, or pass it as a build argument. For example:
+Set the `MONGO_EXPRESS_TAG` environment variable to build a specific GitHub tag. For example:
 
 ```sh
-docker build \
-  --build-arg MONGO_EXPRESS_TAG=v1.1.0-rc-4 \
-  -t mongo-express:1.1.0-rc-4 .
+MONGO_EXPRESS_TAG=v1.1.0-rc-4 ./scripts/build-image.sh mongo-express:1.1.0-rc-4
 ```
 
-Review upstream configuration changes, the security overrides in the [Dockerfile](Dockerfile), and `.env.example` when updating. To change the Node.js major version, update both `FROM` tags in the Dockerfile. Publish a new unique image tag and update the EKS example's `image:` value for every build.
+Review upstream configuration changes, the security overrides in [scripts/build-image.sh](scripts/build-image.sh), and `.env.example` when updating. To change the Node.js major version, update the image tags in the build script and the Dockerfile. Publish a new unique image tag and update the EKS example's `image:` value for every build.
