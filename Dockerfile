@@ -12,11 +12,26 @@ RUN tar -xzf /tmp/source.tar.gz --strip-components=1 -C . \
 ENV CYPRESS_INSTALL_BINARY=0 \
     MONGOMS_DISABLE_POSTINSTALL=1 \
     HUSKY=0 \
-    DEDUPED=yes
+    DEDUPED=yes \
+    YARN_HTTP_RETRY=0 \
+    YARN_NETWORK_CONCURRENCY=8
 # Retain OIDC and apply security fixes to this tag's older dependency lockfile.
 RUN <<'BUILD'
 set -eu
-yarn install --immutable
+run_yarn() {
+  attempt=1
+  until yarn "$@"; do
+    if [ "$attempt" -ge 4 ]; then
+      return 1
+    fi
+    delay=$((attempt * 5))
+    echo "Yarn command failed; retrying in ${delay}s (attempt $((attempt + 1))/4)." >&2
+    sleep "$delay"
+    attempt=$((attempt + 1))
+  done
+}
+
+run_yarn install --immutable
 node --input-type=commonjs <<'JS'
 const fs = require('node:fs');
 const packageFile = 'package.json';
@@ -156,9 +171,9 @@ database = head + '  const clients = [];\n  try {\n'
   + endMarker + tail;
 fs.writeFileSync('lib/db.js', database);
 JS
-yarn install
+run_yarn install
 yarn build
-yarn workspaces focus --production
+run_yarn workspaces focus --production
 rm -rf lib/scripts node_modules/.cache
 BUILD
 
