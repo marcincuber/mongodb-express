@@ -2,7 +2,7 @@
 
 Build [mongo-express](https://github.com/mongo-express/mongo-express) directly from its source, with its original application and environment-variable handling. There is no custom configuration wrapper. The default source is GitHub tag [`v1.1.0-rc-4`](https://github.com/mongo-express/mongo-express/releases/tag/v1.1.0-rc-4), a prerelease.
 
-The [Dockerfile](Dockerfile) downloads the tagged source and uses npm to install patched dependencies, compile the frontend, and prune development dependencies. The runtime image runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
+The [Dockerfile](Dockerfile) downloads the tagged source and uses npm to install patched dependencies, compile the frontend, and prune development dependencies. The Alpine runtime contains the Node.js binary and packaged app. It runs as UID/GID 1000 with `tini` forwarding signals to Node.js.
 
 ## Build and run
 
@@ -264,4 +264,4 @@ docker build \
   -t mongo-express:1.1.0-rc-4 .
 ```
 
-Review upstream configuration changes and refresh `.env.example` when updating. Review the security overrides in the [Dockerfile](Dockerfile) when upstream dependencies change. `NODE_IMAGE` is also a build argument; it must satisfy upstream's Node.js engine requirements. Publish a new unique image tag and update the EKS example's `image:` value for every build.
+Review upstream configuration changes, the security overrides in the [Dockerfile](Dockerfile), and `.env.example` when updating. `ALPINE_VERSION` selects the Alpine branch for both stages by default. If you override `NODE_IMAGE`, use an image for that Alpine branch with a Node.js version that meets upstream's requirements. Publish a new unique image tag and update the EKS example's `image:` value for every build.
