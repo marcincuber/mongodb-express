@@ -4,7 +4,6 @@ set -euo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 image="${1:-mongo-express:local}"
 source_tag="${MONGO_EXPRESS_TAG:-v1.1.0-rc-4}"
-builder_image=node:24-alpine
 
 build_dir="$(mktemp -d)"
 trap 'rm -rf -- "$build_dir"' EXIT
@@ -25,8 +24,14 @@ printf 'Downloading mongo-express %s over HTTPS\n' "$source_tag"
   --output "$build_dir/source.tar.gz" \
   "https://codeload.github.com/mongo-express/mongo-express/tar.gz/refs/tags/$source_ref"
 
-run_options=(--rm --interactive --pull=always --user node:node)
+run_options=(--rm --interactive --pull=always --user node:node --entrypoint /bin/sh)
 build_options=(--load --pull --no-cache --tag "$image")
+builder_image=node:24-alpine
+if [[ -n "${NODE_RUNTIME_IMAGE:-}" ]]; then
+  build_options+=(--build-arg "NODE_RUNTIME_IMAGE=$NODE_RUNTIME_IMAGE")
+  builder_image=node:24
+fi
+builder_image="${NODE_BUILD_IMAGE:-$builder_image}"
 if [[ -n "${PLATFORM:-}" ]]; then
   run_options+=(--platform "$PLATFORM")
   build_options+=(--platform "$PLATFORM")
@@ -72,7 +77,7 @@ tar -czf - app.js config.default.js package.json build-assets.json LICENSE.md bu
 BUILD
 )"
 
-docker run "${run_options[@]}" "$builder_image" sh -c "$build_commands" \
+docker run "${run_options[@]}" "$builder_image" -c "$build_commands" \
   < "$build_dir/source.tar.gz" > "$build_context/app.tar.gz"
 tar -tzf "$build_context/app.tar.gz" > /dev/null
 docker buildx build "${build_options[@]}" "$build_context"
